@@ -190,7 +190,7 @@ window.drawCandlestickChart = function (data, start, end) {
     tradeGroups = {};
 
     if (window.current_trend) {
-        trend = window.current_trend
+        let trend = window.current_trend
 
         // ------------- Range Lines
 
@@ -263,6 +263,53 @@ window.drawCandlestickChart = function (data, start, end) {
         ctx.textBaseline = 'bottom';
         ctx.fillText('L2G ' + trend.l2g.point, width - 100, l2gY - 5);
 
+        function priceY(price, height, margin, minPrice, maxPrice) {
+            return height-margin - ((price - minPrice) / (maxPrice - minPrice)) * (height -2 * margin);
+        }
+
+        (trend.slotWrites || []).forEach(w => {
+            if (!w.block || !w.trendStart || !w.old || !w.old.point) return;
+            const y1 = priceY(w.old.point, height, margin, minPrice, maxPrice)
+            const y2 = priceY(w.trendStart, height, margin, minPrice, maxPrice)
+            ctx.fillStyle = w.Kind === 'reversal' ? 'rgba(255, 80, 80, 0.15)' : 'rgba(80, 180, 255, 0.15)'
+            ctx.fillRect(margin, Math.min(y1, y2), width - 2 * margin, Math.abs(y1-y2))
+        })
+
+        (trend.setups || []).filter(s => s.status === 'potential').forEach(s => {
+            const entryY = priceY(s.entryPrice, height, margin, minPrice, maxPrice)
+            const stopY = priceY(s.stopPrice, height, margin, minPrice, maxPrice)
+            ctx.setLineDash([4, 4])
+            ctx.strokeStyle = s.side === 'long' ? '#3dd68c' : '#ff7a7a'
+            ctx.beginPath()
+            ctx.moveTo(margin, entryY)
+            ctx.lineTo(width - margin, entryY)
+            ctx.stroke()
+            ctx.strokeStyle = '#ff5c5c'
+            ctx.beginPath()
+            ctx.moveTo(margin, stopY)
+            ctx.lineTo(width - margin, stopY)
+            ctx.stroke()
+            ctx.setLineDash([])
+            (s.profitTargets || []).forEach((price, i) => {
+                const y = priceY(price, height, margin, minPrice, maxPrice)
+                ctx.fillStyle = '#d6c15a'
+                ctx.fillText('T' + (i + 1) + ' ' + price, width - 120, y -2)
+            })
+            ctx.fillStype = 'ffffff'
+            ctx.fillText(s.side + ' ' + s.reason, margin + 8, entryY - 4)
+        })
+
+        window.loadPotentialSetup = function (setup) {
+            if (!setup || setup.status !== 'potential') return
+            draw_lines = draw_lines.filter(l => !['entry', 'stop', 'pt'].includes(l.type))
+            draw_lines.push({ type: 'entry', price: setup.entryPrice, color: '#3dd68c' })
+            draw_lines.push({ type: 'stop', price: setup.stopPrice, color: '#ff0000', fromRR: false })
+            (setup.profitTargets || []).forEach(price => {
+                    draw_lines.push({ type: 'pt', price: price, color: '#d6c15a' })
+            })
+            if (window.updateSidebar) window.updateSidebar()
+            drawCandlestickChart(window.stockData, window.start, window.end)
+        }
     }
 
     if (current_trades) {

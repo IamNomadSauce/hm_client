@@ -853,6 +853,7 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 			log.Printf("makeAPITrendlines error: %v", err)
 		} else if len(trendlines) > 0 {
 			trendZilla = buildTrendlines(trendlines, 0)
+			model.AnnotateTrends(trendZilla, displayCandles)
 		}
 	}
 	logPhase(fmt.Sprintf("Trendline generation (base: %d, final: %d)", len(trendlines), len(trendZilla)))
@@ -1253,7 +1254,6 @@ func unwrapIdentityChildren(parent model.Trendline) []model.Trendline {
 func dxTrendlines(trendlines []model.Trendline) ([]model.Trendline, error) {
 
 	windowedTrends := windowArray(trendlines, 3)
-	return_trends := []model.Trendline{}
 
 	// Iterate over the windowed trendlines to assign labels and colors
 	for i, window := range windowedTrends {
@@ -1288,68 +1288,17 @@ func dxTrendlines(trendlines []model.Trendline) ([]model.Trendline, error) {
 		}
 	}
 
-	current := trendlines[0]
-	direction := trendlines[0].Direction
-	if direction == "up" {
-		current.L2H = current.Start
-		current.L2G = current.End
-	} else {
-		current.L2H = current.End
-		current.L2G = current.Start
+	if len(trendlines) == 0 {
+		return nil, nil
 	}
-	// log.Println(trendlines[0])
-	// log.Println("Initial Direction", direction)
+	current, direction := model.SeedL2(trendlines[0])
+	return_trends := []model.Trendline{}
+
 	for _, trend := range trendlines {
-		end := trend.End
-		start := trend.Start
-		if end.Label == "LL" {
-			if direction == "down" { // continuation
-				if end.Point < current.L2H.Point {
-					// current.Color = "gray"
-					current.End = end
-					current.L2H = end
-					current.L2G = start
-				}
-			} else if direction == "up" { // reversal
-				return_trends = append(return_trends, current)
-
-				var temp_current model.Trendline
-				temp_current.Start = current.End
-				temp_current.End = end
-				current = temp_current
-				// current.Color = "gray"
-				current.L2H = current.End
-				current.L2G = current.Start
-				direction = "down"
-			}
-		} else if end.Label == "HH" {
-			if direction == "up" { // Continuation
-				if end.Point > current.L2G.Point {
-					// current.Color = "gray"
-					current.End = end
-					current.L2G = end
-					current.L2H = start
-				}
-			} else if direction == "down" { // reversal
-				return_trends = append(return_trends, current)
-
-				var temp_current model.Trendline
-				temp_current.Start = current.End
-				temp_current.End = end
-				current = temp_current
-				// current.Color = "gray"
-				current.L2G = current.End
-				current.L2H = current.Start
-				direction = "up"
-			}
-		} else if end.Label == "HL" {
-			if direction == "up" {
-				current.Contained = append(current.Contained, end)
-			}
-		} else if end.Label == "LH" {
-			if direction == "down" {
-				current.Contained = append(current.Contained, end)
-			}
+		var closed *model.Trendline
+		direction, closed = model.ApplyL2Swing(&current, trend, direction)
+		if closed != nil {
+			return_trends = append(return_trends, *closed)
 		}
 	}
 

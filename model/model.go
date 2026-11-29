@@ -61,6 +61,15 @@ type Trendline struct {
 	L2H        Point       `json:"l2h"`
 	L2G        Point       `json:"l2g"`
 	Contained  []Point     `json:"contained"`
+	SlotWrites []SlotWrite `json:"slotWrites,omitempty"`
+	M2s []M2 `json:"m2s,omitempty"`
+	Setups []Setup `json:"setups,omitempty"`
+	// TrendState *TrendState `json:"trendState,omitempty"`
+	// Levels []Level `json:"levels,omitempty"`
+	// RangeBlocks []RangeBlock `json:"rangeBlocks,omitempty"`
+	// M2s []M2 `json:"omitempty"`
+	// Stack []StackEntry `json:"stack,omitempty"`
+	// Setups []Setup `json:"setups,omitempty"`
 }
 
 // Point represents a point in the trendline with time, price, inverse price, and trend start price.
