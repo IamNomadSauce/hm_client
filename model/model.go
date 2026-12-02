@@ -64,6 +64,9 @@ type Trendline struct {
 	SlotWrites []SlotWrite `json:"slotWrites,omitempty"`
 	M2s []M2 `json:"m2s,omitempty"`
 	Setups []Setup `json:"setups,omitempty"`
+	LastGained *LevelMark  `json:"lastGained,omitempty"`
+	LastLost   *LevelMark  `json:"lastLost,omitempty"`
+	Stack      []LevelMark `json:"stack,omitempty"`
 	// TrendState *TrendState `json:"trendState,omitempty"`
 	// Levels []Level `json:"levels,omitempty"`
 	// RangeBlocks []RangeBlock `json:"rangeBlocks,omitempty"`
@@ -71,6 +74,7 @@ type Trendline struct {
 	// Stack []StackEntry `json:"stack,omitempty"`
 	// Setups []Setup `json:"setups,omitempty"`
 }
+
 
 // Point represents a point in the trendline with time, price, inverse price, and trend start price.
 type Point struct {

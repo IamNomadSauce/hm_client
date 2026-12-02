@@ -1,5 +1,7 @@
 package model
 
+import "sort"
+
 
 type SlotWrite struct {
 	Slot       string  `json:"slot"`
@@ -11,6 +13,9 @@ type SlotWrite struct {
 	Direction  string  `json:"direction"`
 	SwingStart int64   `json:"swingStart"`
 	SwingEnd   int64   `json:"swingEnd"`
+	Outcome    string  `json:"outcome,omitempty"`
+	Tested     bool    `json:"tested"`
+	Reaction   string  `json:"reaction,omitempty"`
 }
 
 type M2 struct {
@@ -104,6 +109,12 @@ func continueDown(current *Trendline, swing Trendline, direction string) {
 
 func reverse(current *Trendline, swing Trendline, direction, next string) (string, *Trendline) {
 	closed := *current
+	if direction == "up" && swing.End.Point < current.L2H.Point {
+		closed.SlotWrites = append(closed.SlotWrites, slotWrite("l2h", "reversal", direction, current.L2H, swing.End, swing, true))
+	}
+	if direction == "down" && swing.End.Point > current.L2G.Point {
+		closed.SlotWrites = append(closed.SlotWrites, slotWrite("l2g", "reversal", direction, current.L2G, swing.End, swing, true))
+	}
 	slot := "l2g"
 	old := closed.L2G
 	if direction == "down" {
@@ -134,6 +145,12 @@ func slotWrite(slot, kind, direction string, old, newPt Point, swing Trendline, 
 	if block {
 		w.TrendStart = swing.End.TrendStart
 	}
+	if slot == "l2g" && old.Point != 0 && newPt.Point > old.Point {
+		w.Outcome = "gained"
+	}
+	if slot == "l2h" && old.Point != 0 && newPt.Point < old.Point {
+		w.Outcome = "lost"
+	}
 	return w
 }
 
@@ -147,10 +164,12 @@ func annotateTrend(t *Trendline, candles[]Candle) {
 	for i := range t.TrendLines {
 		annotateTrend(&t.TrendLines[i], candles)
 	}
-		t.M2s = findM2s(t.TrendLines)
+		t.M2s = definingM2s(t, findM2s(t.TrendLines))
 		levels := levelsFrom(t)
 		t.Setups = setupsFrom(t.M2s, levels, candles)
+		t.LastGained, t.LastLost = markL2Outcomes(t, candles)
 }
+
 
 type priceLevel struct {
 	Price float64
@@ -161,6 +180,141 @@ type priceLevel struct {
 	Reaction string
 	Result string
 	TrendStart float64
+	Role string
+}
+
+func lastGainLoss(levels []priceLevel, m2s []M2, candles []Candle) (*LevelMark, *LevelMark) {
+	for _, m := range m2s {
+		levels = append(levels, priceLevel{
+			Price: m.Price,
+			Time: m.Extreme.Time,
+			Role: m.Kind,
+			TrendStart: m.Extreme.TrendStart,
+		})
+	}
+	var gained, lost *LevelMark
+	for i := range levels {
+		lv := levels[i]
+		for _, c := range candles {
+			if c.Timestamp <= lv.Time {
+				continue
+			}
+			event := stepPrice(&lv, c)
+			if event == "gain" || (event == "bounce" && lv.Close == "gain") {
+				if gained == nil || c.Timestamp >= gained.Time {
+					gained = &LevelMark{
+						Price: lv.Price,
+						Time:  c.Timestamp,
+						Role:  lv.Role,
+					}
+				}
+			}
+			if event == "failure" || event == "reject" {
+				if lost == nil || c.Timestamp >= lost.Time {
+					lost = &LevelMark{
+						Price: lv.Price,
+						Time: c.Timestamp,
+						Role: lv.Role,
+					}
+				}
+			}
+		}
+	}
+	return gained, lost
+}
+
+type LevelMark struct {
+	N        int     `json:"n"`
+	Outcome  string  `json:"outcome,omitempty"`
+	Price    float64 `json:"price"`
+	Time     int64   `json:"time"`
+	Role     string  `json:"role"`
+	Tested   bool    `json:"tested"`
+	Reaction string  `json:"reaction,omitempty"`
+}
+
+func markL2Outcomes(t *Trendline, candles []Candle) (*LevelMark, *LevelMark) {
+	var stack []LevelMark
+	note := func(outcome string, price float64, when int64, role, reaction string) {
+		stack = append(stack, LevelMark{
+			Outcome: outcome, Price: price, Time: when, Role: role,
+			Tested: reaction != "", Reaction: reaction,
+		})
+	}
+	for i := range t.SlotWrites {
+		w := &t.SlotWrites[i]
+		if w.Outcome == "" || w.Old.Point == 0 {
+			continue
+		}
+		w.Reaction = testReaction(w.Old.Point, w.SwingEnd, candles)
+		w.Tested = w.Reaction != ""
+		note(w.Outcome, w.Old.Point, w.SwingEnd, w.Slot, w.Reaction)
+	}
+	if t.L2H.Point != 0 {
+		if when, ok := crossed(t.L2H.Point, t.L2H.Time, candles, false); ok {
+			note("lost", t.L2H.Point, when, "l2h", testReaction(t.L2H.Point, when, candles))
+		}
+	}
+	if t.L2G.Point != 0 {
+		if when, ok := crossed(t.L2G.Point, t.L2G.Time, candles, true); ok {
+			note("gained", t.L2G.Point, when, "l2g", testReaction(t.L2G.Point, when, candles))
+		}
+	}
+	sort.SliceStable(stack, func(i, j int) bool {
+		return stack[i].Time > stack[j].Time
+	})
+	for i := range stack {
+		stack[i].N = i + 1
+	}
+	t.Stack = stack
+	var gained, lost *LevelMark
+	for i := range stack {
+		mark := stack[i]
+		if mark.Outcome == "gained" && gained == nil {
+			gained = &mark
+		}
+		if mark.Outcome == "lost" && lost == nil {
+			lost = &mark
+		}
+	}
+	return gained, lost
+}
+
+func crossed(price float64, after int64, candles []Candle, above bool) (int64, bool) {
+	for _, c := range candles {
+		if c.Timestamp <= after {
+			continue
+		}
+		if above && c.High > price {
+			return c.Timestamp, true
+		}
+		if !above && c.Low < price {
+			return c.Timestamp, true
+		}
+	}
+	return 0, false
+}
+
+func testReaction(price float64, after int64, candles []Candle) string {
+	returned := false
+	for _, c := range candles {
+		if c.Timestamp <= after {
+			continue
+		}
+		if c.Low <= price && c.High >= price {
+			returned = true
+		}
+		if !returned {
+			continue
+		}
+		if c.Close > price {
+			return "regained"
+		}
+		if c.Close < price {
+			return "rejected"
+		}
+	}
+	return ""
 }
 
 func levelsFrom(t *Trendline) []priceLevel {
@@ -182,6 +336,79 @@ func levelsFrom(t *Trendline) []priceLevel {
 		out = append(out, priceLevel{Price: t.L2G.Point, Time: t.L2G.Time})
 	}
 	return out
+}
+
+// definingM2s keeps the M2L that made this trend's low and the M2H that made its high.
+func definingM2s(t *Trendline, all []M2) []M2 {
+	if len(all) == 0 {
+		return nil
+	}
+	low, high := trendExtremes(t)
+	var bestL, bestH *M2
+	for i := range all {
+		m := &all[i]
+		switch m.Kind {
+		case "m2l":
+			if betterExtreme(m, bestL, low, true) {
+				cp := *m
+				bestL = &cp
+			}
+		case "m2h":
+			if betterExtreme(m, bestH, high, false) {
+				cp := *m
+				bestH = &cp
+			}
+		}
+	}
+	var out []M2
+	if bestL != nil {
+		out = append(out, *bestL)
+	}
+	if bestH != nil {
+		out = append(out, *bestH)
+	}
+	return out
+}
+
+func trendExtremes(t *Trendline) (Point, Point) {
+	low, high := t.Start, t.Start
+	for _, p := range []Point{t.Start, t.End, t.L2H, t.L2G} {
+		if p.Point == 0 {
+			continue
+		}
+		if low.Point == 0 || p.Point < low.Point {
+			low = p
+		}
+		if high.Point == 0 || p.Point > high.Point {
+			high = p
+		}
+	}
+	return low, high
+}
+
+func betterExtreme(m, best *M2, extreme Point, wantLow bool) bool {
+	if best == nil {
+		return true
+	}
+	mHit := m.Extreme.Point == extreme.Point
+	bHit := best.Extreme.Point == extreme.Point
+	if mHit != bHit {
+		return mHit
+	}
+	if m.Extreme.Point != best.Extreme.Point {
+		if wantLow {
+			return m.Extreme.Point < best.Extreme.Point
+		}
+		return m.Extreme.Point > best.Extreme.Point
+	}
+	return abs64(m.Extreme.Time-extreme.Time) < abs64(best.Extreme.Time-extreme.Time)
+}
+
+func abs64(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 func findM2s(swings []Trendline) []M2 {

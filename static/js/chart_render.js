@@ -236,77 +236,85 @@ window.drawCandlestickChart = function (data, start, end) {
         ctx.fillStyle = 'rgba(255, 0, 0, 0.2)';
         ctx.fillRect(margin, endBoxY, width - 2 * margin, endBoxHeight);
 
-
-
-        const l2hY = height - margin - ((trend.l2h.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-        ctx.beginPath();
-        ctx.moveTo(margin, l2hY);
-        ctx.lineTo(width - margin, l2hY);
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '12px Arial';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText('L2H ' + trend.l2h.point, width - 100, l2hY - 5);
-
-        const l2gY = height - margin - ((trend.l2g.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-        ctx.beginPath();
-        ctx.moveTo(margin, l2gY);
-        ctx.lineTo(width - margin, l2gY);
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '12px Arial';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText('L2G ' + trend.l2g.point, width - 100, l2gY - 5);
-
-        function priceY(price, height, margin, minPrice, maxPrice) {
-            return height-margin - ((price - minPrice) / (maxPrice - minPrice)) * (height -2 * margin);
+        if (trend.l2h && trend.l2h.point != null) {
+            const l2hY = height - margin - ((trend.l2h.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            ctx.beginPath();
+            ctx.moveTo(margin, l2hY);
+            ctx.lineTo(width - margin, l2hY);
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '12px Arial';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('L2H ' + trend.l2h.point, width - 100, l2hY - 5);
         }
 
-        (trend.slotWrites || []).forEach(w => {
-            if (!w.block || !w.trendStart || !w.old || !w.old.point) return;
-            const y1 = priceY(w.old.point, height, margin, minPrice, maxPrice)
-            const y2 = priceY(w.trendStart, height, margin, minPrice, maxPrice)
-            ctx.fillStyle = w.Kind === 'reversal' ? 'rgba(255, 80, 80, 0.15)' : 'rgba(80, 180, 255, 0.15)'
-            ctx.fillRect(margin, Math.min(y1, y2), width - 2 * margin, Math.abs(y1-y2))
-        })
+        if (trend.l2g && trend.l2g.point != null) {
+            const l2gY = height - margin - ((trend.l2g.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            ctx.beginPath();
+            ctx.moveTo(margin, l2gY);
+            ctx.lineTo(width - margin, l2gY);
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '12px Arial';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('L2G ' + trend.l2g.point, width - 100, l2gY - 5);
+        }
 
-        (trend.setups || []).filter(s => s.status === 'potential').forEach(s => {
-            const entryY = priceY(s.entryPrice, height, margin, minPrice, maxPrice)
-            const stopY = priceY(s.stopPrice, height, margin, minPrice, maxPrice)
-            ctx.setLineDash([4, 4])
-            ctx.strokeStyle = s.side === 'long' ? '#3dd68c' : '#ff7a7a'
-            ctx.beginPath()
-            ctx.moveTo(margin, entryY)
-            ctx.lineTo(width - margin, entryY)
-            ctx.stroke()
-            ctx.strokeStyle = '#ff5c5c'
-            ctx.beginPath()
-            ctx.moveTo(margin, stopY)
-            ctx.lineTo(width - margin, stopY)
-            ctx.stroke()
-            ctx.setLineDash([])
-            (s.profitTargets || []).forEach((price, i) => {
-                const y = priceY(price, height, margin, minPrice, maxPrice)
-                ctx.fillStyle = '#d6c15a'
-                ctx.fillText('T' + (i + 1) + ' ' + price, width - 120, y -2)
-            })
-            ctx.fillStype = 'ffffff'
-            ctx.fillText(s.side + ' ' + s.reason, margin + 8, entryY - 4)
-        })
+
+        function priceY(price, height, margin, minPrice, maxPrice) {
+            return height - margin - ((price - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+        }
+
+
+        const slotWrites = Array.isArray(trend.slotWrites) ? trend.slotWrites : [];
+        for (let i = 0; i < slotWrites.length; i++) {
+            const w = slotWrites[i];
+            if (!w.block || !w.trendStart || !w.old || !w.old.point) continue;
+            const y1 = priceY(w.old.point, height, margin, minPrice, maxPrice);
+            const y2 = priceY(w.trendStart, height, margin, minPrice, maxPrice);
+            ctx.fillStyle = w.kind === 'reversal' ? 'rgba(255, 80, 80, 0.15)' : 'rgba(80, 180, 255, 0.15)';
+            ctx.fillRect(margin, Math.min(y1, y2), width - 2 * margin, Math.abs(y1 - y2));
+        }
+
+        const setups = Array.isArray(trend.setups) ? trend.setups : [];
+        for (let i = 0; i < setups.length; i++) {
+            const s = setups[i];
+            if (s.status !== 'potential') continue;
+            const entryY = priceY(s.entryPrice, height, margin, minPrice, maxPrice);
+            const stopY = priceY(s.stopPrice, height, margin, minPrice, maxPrice);
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = s.side === 'long' ? '#3dd68c' : '#ff7a7a';
+            ctx.beginPath();
+            ctx.moveTo(margin, entryY);
+            ctx.lineTo(width - margin, entryY);
+            ctx.stroke();
+            ctx.strokeStyle = '#ff5c5c';
+            ctx.beginPath();
+            ctx.moveTo(margin, stopY);
+            ctx.lineTo(width - margin, stopY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const targets = Array.isArray(s.profitTargets) ? s.profitTargets : [];
+            for (let t = 0; t < targets.length; t++) {
+                const y = priceY(targets[t], height, margin, minPrice, maxPrice);
+                ctx.fillStyle = '#d6c15a';
+                ctx.fillText('T' + (t + 1) + ' ' + targets[t], width - 120, y - 2);
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(s.side + ' ' + s.reason, margin + 8, entryY - 4);
+        }
 
         window.loadPotentialSetup = function (setup) {
             if (!setup || setup.status !== 'potential') return
             draw_lines = draw_lines.filter(l => !['entry', 'stop', 'pt'].includes(l.type))
             draw_lines.push({ type: 'entry', price: setup.entryPrice, color: '#3dd68c' })
-            draw_lines.push({ type: 'stop', price: setup.stopPrice, color: '#ff0000', fromRR: false })
-            (setup.profitTargets || []).forEach(price => {
-                    draw_lines.push({ type: 'pt', price: price, color: '#d6c15a' })
-            })
+            draw_lines.push({ type: 'stop', price: setup.stopPrice, color: '#ff0000', fromRR: false });
+            const targets = Array.isArray(setup.profitTargets) ? setup.profitTargets : [];
+            for (let i = 0; i < targets.length; i++) {
+                draw_lines.push({ type: 'pt', price: targets[i], color: '#d6c15a' });
+            }
             if (window.updateSidebar) window.updateSidebar()
             drawCandlestickChart(window.stockData, window.start, window.end)
         }
@@ -424,7 +432,7 @@ window.drawCandlestickChart = function (data, start, end) {
             ctx.beginPath();
             ctx.moveTo(startX, startY);
             ctx.lineTo(endX, endY);
-            ctx.strokeStyle = trendline.end.color;
+            ctx.strokeStyle = trendline.end?.color || trendline.color || '#c8c8c8';
             // ctx.strokeStyle = trendline.status === "done" ? trendline.color : trendline.color;
             ctx.lineWidth = 2;
             ctx.stroke();
@@ -474,14 +482,17 @@ window.drawCandlestickChart = function (data, start, end) {
             stroke: trend.end.color,
             width: 2
         }, start, end, firstCandleTime, lastCandleTime);
+        drawM2s(ctx, trend, width, height, margin, minPrice, maxPrice, start, end);
     })
     const hovered = window.hoveredTrendline;
-    if (hovered?.trends?.length && !pinned.includes(hovered)) {
-        console.log("HOVERED", hovered)
-        drawTrendChildren(ctx, hovered, width, height, margin, minPrice, maxPrice, {
-            stroke: hovered.end.color,
-            width: 1
-        }, start, end, firstCandleTime, lastCandleTime);
+    if (hovered && !pinned.includes(hovered)) {
+        if (hovered.trends?.length) {
+            drawTrendChildren(ctx, hovered, width, height, margin, minPrice, maxPrice, {
+                stroke: hovered.end.color,
+                width: 1
+            }, start, end, firstCandleTime, lastCandleTime);
+        }
+        drawM2s(ctx, hovered, width, height, margin, minPrice, maxPrice, start, end);
     }
 
     if (window.meta_trends_toggle) {
@@ -503,7 +514,12 @@ window.drawCandlestickChart = function (data, start, end) {
             drawTrendSwingDots(ctx, trend, 0, width, height, margin, minPrice, maxPrice, start, end);
         });
     }
-	
+    const levelTrends = (chartState.trendlines && window.meta_trends_toggle) ? chartState.trendlines : (window.trendlines || []);
+    levelTrends.forEach(trend => {
+        if (!trend?.start || !trend?.end) return;
+        drawLiveSlots(ctx, trend, width, height, margin, minPrice, maxPrice);
+        drawLevelStack(ctx, trend, width, height, margin, minPrice, maxPrice, start, end);
+    });
     drawToolbar(ctx, width, height, margin, minPrice, maxPrice);
     drawMeasures(ctx, width, height, margin, minPrice, maxPrice);
     drawCrosshair(ctx, width, height, margin, minPrice, maxPrice);
@@ -511,6 +527,96 @@ window.drawCandlestickChart = function (data, start, end) {
     return { ctx, width, height, margin, minPrice, maxPrice };
 }
 
+function drawM2s(ctx, trend, width, height, margin, minPrice, maxPrice, viewStart, viewEnd) {
+    (trend.m2s || []).forEach(m2 => {
+        const pts = [m2.prev, m2.swing, m2.extreme].filter(p => p && p.time != null && p.point != null);
+        if (pts.length < 2) return;
+        const color = m2.kind === 'm2l' ? '#ff6b6b' : '#4dabf7';
+        ctx.save();
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+            const x = xFromTimestamp(p.time, width, margin, viewStart, viewEnd);
+            const y = height - margin - ((p.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        const last = pts[pts.length - 1];
+        ctx.fillStyle = color;
+        ctx.font = '11px Arial';
+        ctx.fillText(String(m2.kind || '').toUpperCase(), xFromTimestamp(last.time, width, margin, viewStart, viewEnd) + 6, height - margin - ((last.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin) - 4);
+        ctx.restore();
+    });
+}
+
+function plotY(price, height, margin, minPrice, maxPrice) {
+    const y = height - margin - ((price - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+    if (y < margin) return { y: margin, off: 'above' };
+    if (y > height - margin) return { y: height - margin, off: 'below' };
+    return { y, off: '' };
+}
+
+function drawLiveSlots(ctx, trend, width, height, margin, minPrice, maxPrice) {
+    const line = (slot, label) => {
+        if (!slot || slot.point == null || slot.point === 0) return;
+        const placed = plotY(slot.point, height, margin, minPrice, maxPrice);
+        ctx.beginPath();
+        ctx.moveTo(margin, placed.y);
+        ctx.lineTo(width - margin, placed.y);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '12px Arial';
+        ctx.textBaseline = placed.off === 'above' ? 'top' : 'bottom';
+        const suffix = placed.off ? ' ' + placed.off : '';
+        ctx.fillText(label + ' ' + slot.point + suffix, width - 140, placed.off === 'above' ? placed.y + 2 : placed.y - 3);
+    };
+    line(trend.l2h, 'L2H');
+    line(trend.l2g, 'L2G');
+}
+
+function drawLevelStack(ctx, trend, width, height, margin, minPrice, maxPrice, viewStart, viewEnd) {
+    const stack = Array.isArray(trend.stack) ? trend.stack : [];
+    for (let i = 0; i < stack.length; i++) {
+        const mark = stack[i];
+        const n = mark.n || (i + 1);
+        const gained = mark.outcome === 'gained';
+        drawMarkedLevel(ctx, mark, n + ' ' + (gained ? 'GAIN' : 'LOST'), gained ? '#3dd68c' : '#ff5c5c', width, height, margin, minPrice, maxPrice, viewStart, viewEnd);
+    }
+}
+
+function drawMarkedLevel(ctx, mark, label, color, width, height, margin, minPrice, maxPrice, viewStart, viewEnd) {
+    if (!mark || mark.price == null) return;
+    const placed = plotY(mark.price, height, margin, minPrice, maxPrice);
+    const y = placed.y;
+    let x = mark.time != null
+        ? xFromTimestamp(mark.time, width, margin, viewStart, viewEnd)
+        : margin + 8;
+    x = Math.max(margin + 4, Math.min(width - margin - 8, x));
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(margin, y);
+    ctx.lineTo(width - margin, y);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.font = '12px Arial';
+    ctx.textBaseline = placed.off === 'above' ? 'top' : 'bottom';
+    const state = mark.reaction === 'rejected' || mark.reaction === 'regained' ? mark.reaction : 'untested';
+    const off = placed.off ? ' ' + placed.off : '';
+    const textY = placed.off === 'above' ? y + 2 : y - 4;
+    ctx.fillText(label + ' ' + state + ' ' + mark.price + off, x + 6, textY);
+    ctx.restore();
+}
 function drawTrendChildren(ctx, trend, width, height, margin, minPrice, maxPrice, style, viewStart, viewEnd, firstTs, lastTs) {
     if (!trend?.trends?.length) return;
     let kids = trend.trends;
@@ -534,7 +640,7 @@ function drawTrendChildren(ctx, trend, width, height, margin, minPrice, maxPrice
         ctx.beginPath();
         ctx.moveTo(startX, startY);
         ctx.lineTo(endX, endY);
-        ctx.strokeStyle = subtrend.color;
+        ctx.strokeStyle = subtrend.color || subtrend.end?.color || '#c8c8c8';
         ctx.stroke();
         drawTrendSwingDots(ctx, subtrend, 0, width, height, margin, minPrice, maxPrice, viewStart, viewEnd);
     });
