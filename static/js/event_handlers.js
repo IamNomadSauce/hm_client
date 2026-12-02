@@ -21,17 +21,18 @@ function getBarCount() {
 }
 
 function clampViewport(start, end, dataLen) {
-    let count = end -start
+    let count = end - start
     const minB = window.minVisibleBars || 15
-    const maxB = dataLen
+    const maxB = Math.max(minB, dataLen)
     count = Math.max(minB, Math.min(maxB, count))
 
-    let s = start
-    let e = s + count
-    if (s< 0) { s = 0; e = count; }
-    if (e > dataLen) { e = dataLen; s = e - count }
-    if (s < 0) s = 0
-    return { start: s, end: e }
+    // Allow panning past the newest candle so the chart can show empty
+    // space on the right, up to a fraction of the visible width.
+    const maxRight = Math.max(0, Math.round(count * (window.maxRightFraction ?? 0.5)))
+    const maxStart = Math.max(0, dataLen + maxRight - count)
+
+    const s = Math.max(0, Math.min(start, maxStart))
+    return { start: s, end: s + count }
 }
 
 function zoomXAroundPixel(mouseX, zoomIn, intensity) {
@@ -933,15 +934,14 @@ window.fillClickHandler = function(e, chartState) {
 	let selectedFill = null;
 	let minDistance = Infinity;
 
-	const firstCandleTime = window.stockData[window.start]?.Timestamp;
-	const lastCandleTime = window.stockData[window.end - 1]?.Timestamp;
+	const dataLen = window.stockData.length;
+	const firstCandleTime = window.stockData[Math.max(0, Math.min(dataLen - 1, window.start))]?.Timestamp;
+	const lastCandleTime = window.stockData[Math.max(0, Math.min(dataLen - 1, window.end - 1))]?.Timestamp;
 
 	if (!firstCandleTime || !lastCandleTime || lastCandleTime <= firstCandleTime) {
 		console.warn("[fillClick] invalid chart time bounds");
 		return;
 	}
-
-	const timeRange = lastCandleTime - firstCandleTime;
 
 	current_fills.forEach(fill => {
 		const fillTs = getFillTimestamp(fill);
@@ -950,9 +950,7 @@ window.fillClickHandler = function(e, chartState) {
 			return;
 		}
 
-		const xPosition = chartState.margin +
-			((fillTs - firstCandleTime) / timeRange) *
-			(chartState.width - 2 * chartState.margin);
+		const xPosition = xFromTimestamp(fillTs, chartState.width, chartState.margin, window.start, window.end);
 
 		const fillY = chartState.height - chartState.margin -
 			((fill.price - chartState.minPrice) / (chartState.maxPrice - chartState.minPrice)) *
@@ -1279,21 +1277,19 @@ function trendLineHoverHandler(e, chartState) {
 
 const fillHoverHandler = function(e, chartState) {
 	if (!current_fills?.length) return false;
-	if (window.end <= window.start + 1) return false;
 
 	const rect = canvas.getBoundingClientRect();
 	const mouseX = e.clientX - rect.left;
 	const mouseY = e.clientY - rect.top;
 
-	const firstTs = window.stockData[window.start]?.Timestamp;
-	const lastTs = window.stockData[window.end - 1]?.Timestamp;
+	const dataLen = window.stockData.length;
+	const firstTs = window.stockData[Math.max(0, Math.min(dataLen - 1, window.start))]?.Timestamp;
+	const lastTs = window.stockData[Math.max(0, Math.min(dataLen - 1, window.end - 1))]?.Timestamp;
 
 	if (!firstTs || !lastTs || lastTs <= firstTs) {
 		// console.warn("[fillHover] invalid chart time bounds");
 		return false;
 	}
-
-	const timeRange = lastTs - firstTs;
 
 	let isNearAnyFill = false;
 
@@ -1314,9 +1310,7 @@ const fillHoverHandler = function(e, chartState) {
 			return;
 		}
 
-		const x = chartState.margin +
-			((fillTs - firstTs) / timeRange) *
-			(chartState.width - 2 * chartState.margin);
+		const x = xFromTimestamp(fillTs, chartState.width, chartState.margin, window.start, window.end);
 
 		const y = calculateLineY(fill.price, chartState);
 

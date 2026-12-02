@@ -336,8 +336,12 @@ function updateChart(candleUpdate) {
         // prefer exclusive end === length for "at live edge"
         if (window.end >= window.stockData.length - 1) {
             const count = window.end - window.start;
-            window.end = window.stockData.length;
-            window.start = Math.max(0, window.end - count);
+            // If the user panned into the blank right margin, leave the view
+            // where it is so the new candle simply fills one empty slot.
+            if (window.end <= window.stockData.length) {
+                window.end = window.stockData.length;
+                window.start = Math.max(0, window.end - count);
+            }
         }
     }
 

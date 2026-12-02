@@ -12,6 +12,7 @@ window.priceScale = {
     padding: 0.08
 };
 window.minVisibleBars = 15;
+window.maxRightFraction = 0.5;
 window.zoomFactor = 10;
 window.draw_lines = []
 window.currentTool = null

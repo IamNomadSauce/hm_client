@@ -95,12 +95,15 @@ window.drawCandlestickChart = function (data, start, end) {
     const height = canvas.height;
     const margin = 50;
 
-    const visibleData = data.slice(start, end);
-    // let visibleData = data
-    const candleWidth = (width - 2 * margin) / visibleData.length;
+    const sliceStart = Math.max(0, Math.floor(start));
+    const sliceEnd = Math.min(data.length, Math.ceil(end));
+    const visibleData = data.slice(sliceStart, sliceEnd);
+    if (!visibleData.length) return;
+
+    const viewCount = Math.max(1, end - start);
+    const candleWidth = (width - 2 * margin) / viewCount;
     const firstCandleTime = visibleData[0].Timestamp;
     const lastCandleTime = visibleData[visibleData.length - 1].Timestamp;
-    const timeRange = lastCandleTime - firstCandleTime;
 
     const dataMin = Math.min(...visibleData.map(d => d.Low));
     const dataMax = Math.max(...visibleData.map(d => d.High));
@@ -125,7 +128,8 @@ window.drawCandlestickChart = function (data, start, end) {
 
     // Draw candles
     visibleData.forEach((d, i) => {
-        const x = margin + i * candleWidth;
+        const barIndex = sliceStart + i;
+        const x = margin + (barIndex - start) * candleWidth;
         const openY = height - margin - ((d.Open - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
         const closeY = height - margin - ((d.Close - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
         const highY = height - margin - ((d.High - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
@@ -160,9 +164,8 @@ window.drawCandlestickChart = function (data, start, end) {
 	    const timestamp = Number(fill.time);
 	   	 fillTime = Number.isFinite(timestamp) ? timestamp : NaN;
 	    }
-            const firstCandleTime = visibleData[0].Timestamp;
-            const timeRange = visibleData[visibleData.length - 1].Timestamp - firstCandleTime;
-            const xPosition = margin + ((fillTime - firstCandleTime) / timeRange) * (width - 2 * margin);
+            if (!Number.isFinite(fillTime)) return;
+            const xPosition = xFromTimestamp(fillTime, width, margin, start, end);
             const fillY = height - margin - ((fill.price - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
 	    // console.log("FILL:", fill.time, xPosition)
 
