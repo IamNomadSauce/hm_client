@@ -348,6 +348,8 @@ function updateChart(candleUpdate) {
     // Sort candles by timestamp to ensure proper order
     stockData.sort((a, b) => a.Timestamp - b.Timestamp);
 
+    // Keep the white trailing-edge subtrends in sync with the loaded tree.
+
     // Redraw chart with updated data
     drawCandlestickChart(stockData, start, end);
 }

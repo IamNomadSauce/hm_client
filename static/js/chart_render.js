@@ -8,7 +8,6 @@ window.hoveredSubtrendPoint = null
 window.trendlinePoints = []
 window.subtrendPoints = []
 window.trendstartlines = []
-window.currentTrendlines = window.trendlines || []
 window.trendlinePath = []
 window.pinnedTrends = window.pinnedTrends || []
 var price = 0.0
@@ -80,8 +79,8 @@ window.updateChartState = function (ctx, width, height, margin, minPrice, maxPri
         firstCandleTime,
         lastCandleTime,
         trendlines
-    }
-}
+    };
+};
 
 window.drawCandlestickChart = function (data, start, end) {
     if (!Array.isArray(data) || !data.length) return;
@@ -124,7 +123,7 @@ window.drawCandlestickChart = function (data, start, end) {
 
     window.chartState = window.chartState || {}
 
-    window.updateChartState(ctx, width, height, margin, minPrice, maxPrice, firstCandleTime, lastCandleTime, window.currentTrendlines);
+    window.updateChartState(ctx, width, height, margin, minPrice, maxPrice, firstCandleTime, lastCandleTime, window.trendlines || []);
 
     // Draw candles
     visibleData.forEach((d, i) => {
@@ -418,11 +417,12 @@ window.drawCandlestickChart = function (data, start, end) {
 
     // Draw trends and metatrends
     if (chartState.trendlines && window.meta_trends_toggle) {
+        // console.log("chart trends", chartState.trendlines)
         trendlinePoints = []; // Reset points array each redraw
         subtrendPoints = [];
 
         chartState.trendlines.forEach((trendline, index) => {
-            if (trendFullyOutside(trendline.start?.time, trendline.end?.time, firstCandleTime, lastCandleTime)) {
+            if (!trendBranchVisible(trendline, firstCandleTime, lastCandleTime)) {
                 return;
             }
 
@@ -476,47 +476,101 @@ window.drawCandlestickChart = function (data, start, end) {
         // console.log("Last Trendline", last_trend)
     }
 
+    // if (window.meta_trends_toggle) {
+    //     const drawCurrentTrends = (nodes) => {
+    //         (nodes || []).forEach(trend => {
+    //             if (
+    //                 trend.status === 'current' &&
+    //                 trend.start &&
+    //                 trend.end &&
+    //                 !trendFullyOutside(
+    //                     trend.start.time,
+    //                     trend.end.time,
+    //                     firstCandleTime,
+    //                     lastCandleTime
+    //                 )
+    //             ) {
+    //                 const startX = xFromTimestamp(trend.start.time, width, margin, start, end);
+    //                 const endX = xFromTimestamp(trend.end.time, width, margin, start, end);
+    //                 const startY = height - margin - ((trend.start.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+    //                 const endY = height - margin - ((trend.end.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+    //
+    //                 ctx.beginPath();
+    //                 ctx.moveTo(startX, startY);
+    //                 ctx.lineTo(endX, endY);
+    //                 ctx.strokeStyle = 'white';
+    //                 ctx.lineWidth = 1;
+    //                 ctx.stroke();
+    //
+    //                 drawTrendSwingDots(
+    //                     ctx,
+    //                     trend,
+    //                     0,
+    //                     width,
+    //                     height,
+    //                     margin,
+    //                     minPrice,
+    //                     maxPrice,
+    //                     start,
+    //                     end
+    //                 );
+    //             }
+    //
+    //             // drawCurrentTrends(trend.trends);
+    //         });
+    //     };
+    //
+    //     // drawCurrentTrends(chartState.trendlines || window.trendlines || []);
+    // }
+
     const pinned = window.pinnedTrends || [];
-    let count = 0
     pinned.forEach(trend => {
-        count++
-        // console.log("TREND COLOR", count, trend)
-        drawTrendChildren(ctx, trend, width, height, margin, minPrice, maxPrice, {
-            stroke: trend.end.color,
-            width: 2
-        }, start, end, firstCandleTime, lastCandleTime);
+        drawTrendChildren(
+            ctx,
+            trend,
+            width,
+            height,
+            margin,
+            minPrice,
+            maxPrice,
+            {
+                stroke: trend.end?.color || trend.color,
+                width: 2
+            },
+            start,
+            end,
+            firstCandleTime,
+            lastCandleTime
+        );
         drawM2s(ctx, trend, width, height, margin, minPrice, maxPrice, start, end);
-    })
+    });
+
     const hovered = window.hoveredTrendline;
-    if (hovered && !pinned.includes(hovered)) {
+    const hoveredPinned = hovered && pinned.some(p => sameTrend(p, hovered));
+    if (hovered && !hoveredPinned) {
         if (hovered.trends?.length) {
-            drawTrendChildren(ctx, hovered, width, height, margin, minPrice, maxPrice, {
-                stroke: hovered.end.color,
-                width: 1
-            }, start, end, firstCandleTime, lastCandleTime);
+            drawTrendChildren(
+                ctx,
+                hovered,
+                width,
+                height,
+                margin,
+                minPrice,
+                maxPrice,
+                {
+                    stroke: hovered.end?.color || hovered.color,
+                    width: 1.5
+                },
+                start,
+                end,
+                firstCandleTime,
+                lastCandleTime
+            );
         }
         drawM2s(ctx, hovered, width, height, margin, minPrice, maxPrice, start, end);
     }
 
-    if (window.meta_trends_toggle) {
-        const trailing = window.trailingEndTrends || [];
-        trailing.forEach(trend => {
-            if (!trend?.start || !trend?.end) return;
-            if (trendFullyOutside(trend.start.time, trend.end.time, firstCandleTime, lastCandleTime)) return;
-            const startX = xFromTimestamp(trend.start.time, width, margin, start, end);
-            const endX = xFromTimestamp(trend.end.time, width, margin, start, end);
-            const startY = height - margin - ((trend.start.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-            const endY = height - margin - ((trend.end.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-            ctx.beginPath();
-            ctx.moveTo(startX, startY);
-            ctx.lineTo(endX, endY);
-            // ctx.strokeStyle = trend.color || trend.end?.color || 'gold';
-            ctx.strokeStyle = 'white';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            drawTrendSwingDots(ctx, trend, 0, width, height, margin, minPrice, maxPrice, start, end);
-        });
-    }
+
     const levelTrends = (chartState.trendlines && window.meta_trends_toggle) ? chartState.trendlines : (window.trendlines || []);
     levelTrends.forEach(trend => {
         if (!trend?.start || !trend?.end) return;
@@ -651,6 +705,9 @@ function drawTrendChildren(ctx, trend, width, height, margin, minPrice, maxPrice
 }
 
 function drawCrosshair(ctx, width, height, margin, minPrice, maxPrice) {
+    const mouseX = window.mouseX ?? 0;
+    const mouseY = window.mouseY ?? 0;
+
     // Draw vertical line
     ctx.beginPath();
     ctx.moveTo(mouseX, margin);
@@ -681,8 +738,8 @@ window.showPointMenu = function(x, y) {
     const menu = document.createElement('div')
     menu.className = 'trendline-point-menu';
     menu.style.position = 'absolute';
-    menu.style.left = `${mouseX - 100}px`;
-    menu.style.top = `${mouseY + 50}px`;
+    menu.style.left = `${typeof x === 'number' ? x : (window.mouseX ?? 0)}px`;
+    menu.style.top = `${typeof y === 'number' ? y : (window.mouseY ?? 0)}px`;
     menu.style.backgroundColor = '#333';
     menu.style.color = 'white';
     menu.style.padding = '10px';

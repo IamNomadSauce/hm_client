@@ -1202,6 +1202,7 @@ func buildTrendlines(trendlines []model.Trendline, depth int) []model.Trendline 
 		log.Println("Build Trends Complete at depth", depth, len(trendlines))
 		return trendlines
 	}
+
 	dx_trends, err := dxTrendlines(trendlines)
 	if err != nil || len(dx_trends) == 0 {
 		return trendlines
@@ -1211,8 +1212,16 @@ func buildTrendlines(trendlines []model.Trendline, depth int) []model.Trendline 
 		return trendlines
 	}
 
+	// dxTrendlines appends the active swing last. Every level's output becomes
+	// the next level's children, so this marks the whole current path.
+	for i := range dx_trends {
+		dx_trends[i].Status = "contained"
+	}
+	dx_trends[len(dx_trends)-1].Status = "current"
+
 	for i := range dx_trends {
 		v := &dx_trends[i]
+
 		startIdx := sort.Search(len(trendlines), func(k int) bool {
 			return trendlines[k].Start.Time >= v.Start.Time
 		})
@@ -1223,6 +1232,7 @@ func buildTrendlines(trendlines []model.Trendline, depth int) []model.Trendline 
 				return trendlines[k].Start.Time >= nextStart
 			})
 		}
+
 		v.Color = v.End.Color
 		v.TrendLines = unwrapIdentityChildren(model.Trendline{
 			Start:      v.Start,
@@ -1241,14 +1251,21 @@ func sameSpan(a, b model.Trendline) bool {
 }
 
 func unwrapIdentityChildren(parent model.Trendline) []model.Trendline {
-	kids := parent.TrendLines
-	for len(kids) == 1 && sameSpan(parent, kids[0]) {
-		if len(kids[0].TrendLines) == 0 {
-			break
+	out := make([]model.Trendline, 0, len(parent.TrendLines))
+
+	var walk func([]model.Trendline)
+	walk = func(kids []model.Trendline) {
+		for _, kid := range kids {
+			if sameSpan(parent, kid) {
+				walk(kid.TrendLines)
+				continue
+			}
+			out = append(out, kid)
 		}
-		kids = kids[0].TrendLines
 	}
-	return kids
+
+	walk(parent.TrendLines)
+	return out
 }
 
 func dxTrendlines(trendlines []model.Trendline) ([]model.Trendline, error) {

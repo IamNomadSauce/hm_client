@@ -1069,32 +1069,6 @@ function pinTrend(trend) {
 	window.trendlinePath.push(trend);
 }
 
-function collectTrailingEndTrends(roots) {
-	const result = [];
-	if (!Array.isArray(roots) || !roots.length) return result;
-
-	function trailingAfter(parent) {
-		const kids = parent?.trends || [];
-		if (!kids.length) return;
-		const cutoff = parent.end?.time;
-		const after = kids.filter(k => {
-			if (cutoff == null) return true;
-			const start = k.start?.time;
-			const end = k.end?.time;
-			return end > cutoff || start >= cutoff;
-		});
-		after.forEach(k => result.push(k));
-		if (after.length) {
-			trailingAfter(after[after.length - 1]);
-		} else {
-			trailingAfter(kids[kids.length - 1]);
-		}
-	}
-
-	trailingAfter(roots[roots.length - 1]);
-	return result;
-}
-window.collectTrailingEndTrends = collectTrailingEndTrends;
 
 function popLastPinnedTrend() {
 	const path = window.trendlinePath || [];
@@ -1105,9 +1079,12 @@ function popLastPinnedTrend() {
 }
 
 function collectHoverableTrends() {
-	const roots = window.chartState?.trendlines || window.currentTrendlines || [];
+	const roots = window.chartState?.trendlines || window.trendlines || [];
+	const firstTs = window.chartState?.firstCandleTime;
+	const lastTs = window.chartState?.lastCandleTime;
 	const seen = new Set();
 	const list = [];
+
 	const add = (trend) => {
 		if (!trend) return;
 		const key = trendKey(trend) || list.length;
@@ -1115,17 +1092,31 @@ function collectHoverableTrends() {
 		seen.add(key);
 		list.push(trend);
 	};
-	roots.forEach(add);
+
+	const addVisibleDescendants = (trend) => {
+		(trend?.trends || []).forEach(child => {
+			if (!trendFullyOutside(child.start?.time, child.end?.time, firstTs, lastTs)) {
+				add(child);
+			}
+			addVisibleDescendants(child);
+		});
+	};
+
+	roots.forEach(root => {
+		add(root);
+		addVisibleDescendants(root);
+	});
+
 	(window.pinnedTrends || []).forEach(pinned => {
 		(pinned.trends || []).forEach(add);
+		addVisibleDescendants(pinned);
 	});
-	if (window.meta_trends_toggle) {
-		(window.trailingEndTrends || []).forEach(add);
-	}
+
 	const hovered = window.hoveredTrendline;
-	if (hovered?.trends?.length && !isTrendPinned(hovered)) {
+	if (hovered?.trends?.length) {
 		hovered.trends.forEach(add);
 	}
+
 	return list;
 }
 
@@ -1247,25 +1238,33 @@ function trendLineHoverHandler(e, chartState) {
 	const mouseY = e.clientY - rect.top
 
 	let closestTrend = null
+	let closestHasKids = false
 	let minDistance = Infinity
 
 	collectHoverableTrends().forEach(trendline => {
 		const pts = trendScreenPoints(trendline, chartState);
 		if (!pts) return;
 		const distance = distanceToLineSegment(mouseX, mouseY, pts.startX, pts.startY, pts.endX, pts.endY);
-		if (distance < minDistance) {
-			minDistance = distance;
+		const kidCount = trendline.trends?.length || 0;
+		// When two lines overlap within a pixel or two, prefer the more
+		// specific one that actually owns subtrends instead of whichever root
+		// happened to be added first.
+		const nearTie = closestTrend && Math.abs(distance - minDistance) <= 1.5;
+		const preferKids = nearTie && kidCount > 0 && (!closestHasKids || kidCount >= (closestTrend.trends?.length || 0));
+		if (distance < minDistance - 1.5 || preferKids) {
+			minDistance = Math.min(minDistance, distance);
 			closestTrend = trendline;
+			closestHasKids = kidCount > 0;
 		}
 	});
 
 
-	const threshold = 5
+	const threshold = 7
 	if (minDistance < threshold) {
 		showTrendlineTooltip(closestTrend, mouseX, mouseY);
 		window.current_trend = closestTrend;
 		window.hoveredTrendline = closestTrend;  // ← make sure this is set every time
-		// console.log("Hovered trend set:", closestTrend.id || closestTrend, "has subtrends:", !!closestTrend.trends?.length);
+		console.log("Hovered trend set:", closestTrend.id || closestTrend, "has subtrends:", !!closestTrend.trends?.length);
 		return closestTrend;
 	} else {
 		hideTrendlineTooltip();
@@ -1519,14 +1518,20 @@ canvas.addEventListener('click', function(event) {
         );
     }
 
-    if (hoveredPointAtClick) {
+    const trendHasKids = !!(hoveredTrendAtClick && hoveredTrendAtClick.trends && hoveredTrendAtClick.trends.length > 0);
+    const pointHitDistance = hoveredPointAtClick
+        ? Math.hypot(clickX - (hoveredPointAtClick.x ?? Infinity), clickY - (hoveredPointAtClick.y ?? Infinity))
+        : Infinity;
+    // Prefer pinning the trend branch. The point menu is only for a precise
+    // node hit (or Alt-click), so clicking a dense trendline still pins it.
+    if (hoveredPointAtClick && (!trendHasKids || pointHitDistance <= 6 || event.altKey)) {
         showTrendlinePointMenu(hoveredPointAtClick, event.pageX, event.pageY);
         return;
     }
 
     const toolActive = window.currentTool || window.measureDraft;
     let needsRedraw = false;
-    if (hoveredTrendAtClick && hoveredTrendAtClick.trends && hoveredTrendAtClick.trends.length > 0) {
+    if (trendHasKids) {
         if (isTrendPinned(hoveredTrendAtClick)) {
             unpinTrendBranch(hoveredTrendAtClick);
         } else {

@@ -71,6 +71,15 @@ function trendFullyOutside(t0, t1, firstTs, lastTs) {
     return hi < firstTs || lo > lastTs;
 }
 
+// A trend is worth rendering/hit-testing if it or any descendant overlaps the
+// visible time range. Parents often end before the view while their live
+// subtrends extend into it.
+function trendBranchVisible(trend, firstTs, lastTs, depth = 0) {
+    if (!trend || depth > 12) return false;
+    if (!trendFullyOutside(trend.start?.time, trend.end?.time, firstTs, lastTs)) return true;
+    return (trend.trends || []).some(child => trendBranchVisible(child, firstTs, lastTs, depth + 1));
+}
+
 function pointFromMouse(x, y, chartState) {
     const barIndex = barIndexFromX(x, chartState);
     const candle = window.stockData?.[barIndex];

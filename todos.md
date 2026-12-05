@@ -1,6 +1,6 @@
 
 [] Trendlines
-    - [] Show M2L/M2H
+    - [x] Show M2L/M2H
     - [] Step through trendline levels
     - [] Dynamic l2h/l2g updates
         - [] Need to add a range block between l2g/l2h and the trend start of the trendline that gained/lost the level
@@ -127,8 +127,10 @@ P=Segment's currend end.
 ----------
 TODOS
 
-[] level stacks on chart.
+[x] level stacks on chart.
+[] Hide trade bar
 [] fix dxtrendlines
+    - 
 
 [] Test trade creation/execution
 [x] add asset from available products on exchange
