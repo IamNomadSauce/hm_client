@@ -153,38 +153,98 @@ window.drawCandlestickChart = function (data, start, end) {
     // console.log("Current Fills:", current_fills)
     if (current_fills) {
         current_fills.forEach(fill => {
-	    let fillTime;
+            let fillTime;
 
-	    if (typeof fill.time === 'string' && fill.time.includes('-')) {
-		    // Looks like ISO / date string
-		fillTime = new Date(fill.time).getTime() / 1000;
-	    } else {
-		    // Assume it's unix timestamp in seconds (number or numeric string)
-	    const timestamp = Number(fill.time);
-	   	 fillTime = Number.isFinite(timestamp) ? timestamp : NaN;
-	    }
+            if (typeof fill.time === 'string' && fill.time.includes('-')) {
+                // Looks like ISO / date string
+                fillTime = new Date(fill.time).getTime() / 1000;
+            } else {
+                // Assume it's unix timestamp in seconds (number or numeric string)
+                const timestamp = Number(fill.time);
+                fillTime = Number.isFinite(timestamp) ? timestamp : NaN;
+            }
             if (!Number.isFinite(fillTime)) return;
+            const fillPrice = Number(fill.price ?? fill.Price);
+            if (!Number.isFinite(fillPrice)) return;
             const xPosition = xFromTimestamp(fillTime, width, margin, start, end);
-            const fillY = height - margin - ((fill.price - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-	    // console.log("FILL:", fill.time, xPosition)
+            const fillY = height - margin - ((fillPrice - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            // console.log("FILL:", fill.time, xPosition)
 
             ctx.beginPath();
             ctx.arc(xPosition, fillY, 4, 0, 2 * Math.PI);
-            ctx.fillStyle = fill.side.toLowerCase() === 'buy' ? 'lime' : 'red';
+            const fillSide = (fill.side ?? fill.Side ?? '').toString().toLowerCase();
+            ctx.fillStyle = fillSide === 'buy' ? 'lime' : 'red';
             ctx.fill();
         });
     }
 
     // Draw orders
-	// console.log("Current Orders", current_orders)
+    // console.log("Current Orders", current_orders)
+    const rightLabelYs = [];
     if (current_orders) {
         current_orders.forEach(order => {
-            const orderY = height - margin - ((order.Price - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            const orderPrice = Number(order.Price ?? order.price);
+            if (!Number.isFinite(orderPrice)) return;
+            const orderY = height - margin - ((orderPrice - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            const orderSide = (order.Side ?? order.side ?? '').toString().toLowerCase();
+            const isBuy = orderSide === 'buy';
             ctx.beginPath();
             ctx.moveTo(margin, orderY);
             ctx.lineTo(width - margin, orderY);
-            ctx.strokeStyle = order.Side.toLowerCase() === 'buy' ? 'rgba(0, 255, 0, 0.5)' : 'rgba(255, 0, 0, 0.5)';
+            ctx.strokeStyle = isBuy ? 'rgba(0, 255, 0, 0.5)' : 'rgba(255, 0, 0, 0.5)';
             ctx.stroke();
+
+            // Price label, kept inside the plot and nudged so overlapping orders stay readable.
+            const label = `${orderSide ? orderSide.toUpperCase() + ' ' : ''}${orderPrice.toFixed(2)}`;
+            ctx.font = 'bold 12px Arial';
+            let labelY = Math.max(margin + 12, Math.min(height - margin - 2, orderY - 5));
+            while (rightLabelYs.some(y => Math.abs(y - labelY) < 14)) {
+                labelY -= 14;
+            }
+            rightLabelYs.push(labelY);
+            const labelW = ctx.measureText(label).width;
+            ctx.fillStyle = isBuy ? '#00ff00' : '#ff5c5c';
+            ctx.fillText(label, width - margin - labelW - 6, labelY);
+        });
+    }
+
+    // Draw position entry levels
+    if (window.current_positions) {
+        window.current_positions.forEach(pos => {
+            const entry = Number(pos.avg_entry_price);
+            if (!Number.isFinite(entry) || entry <= 0) return;
+            const qty = Number(pos.qty) || 0;
+            const qtyText = Number.isInteger(qty)
+                ? String(qty)
+                : qty.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+            const pl = Number(pos.unrealized_pl) || 0;
+            const plpc = Number(pos.unrealized_plpc) || 0;
+            const side = (pos.side || '').toString().toUpperCase();
+
+            const posY = height - margin - ((entry - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([8, 4]);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = 'rgba(0, 209, 255, 0.85)';
+            ctx.moveTo(margin, posY);
+            ctx.lineTo(width - margin, posY);
+            ctx.stroke();
+            ctx.restore();
+
+            const plText = (pl !== 0 || plpc !== 0)
+                ? ` \u00b7 ${pl >= 0 ? '+' : ''}${pl.toFixed(2)} (${plpc >= 0 ? '+' : ''}${(plpc * 100).toFixed(2)}%)`
+                : '';
+            const label = `POS ${side} ${qtyText} @ ${entry.toFixed(2)}${plText}`;
+            ctx.font = 'bold 12px Arial';
+            let labelY = Math.max(margin + 12, Math.min(height - margin - 2, posY - 5));
+            while (rightLabelYs.some(y => Math.abs(y - labelY) < 14)) {
+                labelY -= 14;
+            }
+            rightLabelYs.push(labelY);
+            const labelW = ctx.measureText(label).width;
+            ctx.fillStyle = '#00d1ff';
+            ctx.fillText(label, width - margin - labelW - 6, labelY);
         });
     }
 

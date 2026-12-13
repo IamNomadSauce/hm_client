@@ -355,6 +355,66 @@
 
     <!-- Portfolio -->
     <div class="tab-pane fade" id="portfolio" role="tabpanel">
+      <div class="row mt-3">
+        <div class="col">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0">Open Positions</h5>
+            <span class="text-secondary small" id="positions-summary">
+              Market value: ${{printf "%.2f" .PositionsValue}}
+              &middot; Unrealized P&amp;L:
+              <span class="{{if gt .PositionsPL 0.0}}text-success{{else if lt .PositionsPL 0.0}}text-danger{{end}}">
+                {{printf "%+.2f" .PositionsPL}}
+              </span>
+            </span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-dark table-striped table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Side</th>
+                  <th class="text-end">Qty</th>
+                  <th class="text-end">Available</th>
+                  <th class="text-end">Avg Entry</th>
+                  <th class="text-end">Current</th>
+                  <th class="text-end">Market Value</th>
+                  <th class="text-end">Unrealized P&amp;L</th>
+                  <th class="text-end">P&amp;L %</th>
+                  <th>Updated</th>
+                </tr>
+              </thead>
+              <tbody id="positions-tbody">
+                {{range .Positions}}
+                <tr>
+                  <td>
+                    <span class="fw-bold">{{.ProductID}}</span>
+                    <span class="text-secondary small">{{.ExchangeName}}</span>
+                  </td>
+                  <td class="text-uppercase">{{.Side}}</td>
+                  <td class="text-end">{{printf "%.4g" .Qty}}</td>
+                  <td class="text-end {{if lt .QtyAvailable .Qty}}text-warning{{end}}">{{printf "%.4g" .QtyAvailable}}</td>
+                  <td class="text-end">{{if gt .AvgEntryPrice 0.0}}{{printf "%.2f" .AvgEntryPrice}}{{else}}&mdash;{{end}}</td>
+                  <td class="text-end">{{printf "%.2f" .CurrentPrice}}</td>
+                  <td class="text-end">{{printf "%.2f" .MarketValue}}</td>
+                  <td class="text-end {{if gt .UnrealizedPL 0.0}}text-success{{else if lt .UnrealizedPL 0.0}}text-danger{{end}}">
+                    {{if gt .AvgEntryPrice 0.0}}{{printf "%+.2f" .UnrealizedPL}}{{else}}&mdash;{{end}}
+                  </td>
+                  <td class="text-end {{if gt .UnrealizedPLPC 0.0}}text-success{{else if lt .UnrealizedPLPC 0.0}}text-danger{{end}}">
+                    {{if gt .AvgEntryPrice 0.0}}{{printf "%+.2f%%" (mul .UnrealizedPLPC 100.0)}}{{else}}&mdash;{{end}}
+                  </td>
+                  <td class="text-secondary small">{{.UpdatedAt}}</td>
+                </tr>
+                {{else}}
+                <tr>
+                  <td colspan="10" class="text-secondary">No open positions</td>
+                </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div class="d-flex">
         <div class="col-4">
           <h5>Total Value: ${{printf "%.2f" .TotalValue}}</h5>
@@ -801,6 +861,92 @@ function showToast(msg, duration = 2000) {
         // updatePieChart();
       }
     });
+
+    // ---- Open positions (server-rendered initially, refreshed every 60s) ----
+    window.positions = window.positions || {{ .Positions }};
+    window.selectedExchangeID = {{ .SelectedExchange.ID }};
+
+    function fmtPositionMoney(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '\u2014';
+      return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    }
+
+    function fmtPositionQty(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '\u2014';
+      return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(4)));
+    }
+
+    function escapePositionHTML(value) {
+      return String(value ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function renderPositionsTable(positions) {
+      const body = document.getElementById('positions-tbody');
+      const summary = document.getElementById('positions-summary');
+      if (!body) return;
+      const list = Array.isArray(positions) ? positions : [];
+
+      if (list.length) {
+        body.innerHTML = list.map(p => {
+          const hasBasis = Number(p.avg_entry_price) > 0;
+          const pl = Number(p.unrealized_pl) || 0;
+          const plpc = Number(p.unrealized_plpc) || 0;
+          const plClass = pl > 0 ? 'text-success' : pl < 0 ? 'text-danger' : '';
+          const plpcClass = plpc > 0 ? 'text-success' : plpc < 0 ? 'text-danger' : '';
+          const availableClass = Number(p.qty_available) < Number(p.qty) ? 'text-warning' : '';
+          return `<tr>
+            <td><span class="fw-bold">${escapePositionHTML(p.product_id)}</span> <span class="text-secondary small">${escapePositionHTML(p.exchange_name)}</span></td>
+            <td class="text-uppercase">${escapePositionHTML(p.side)}</td>
+            <td class="text-end">${fmtPositionQty(p.qty)}</td>
+            <td class="text-end ${availableClass}">${fmtPositionQty(p.qty_available)}</td>
+            <td class="text-end">${hasBasis ? fmtPositionMoney(p.avg_entry_price).replace('$', '') : '&mdash;'}</td>
+            <td class="text-end">${fmtPositionMoney(p.current_price).replace('$', '')}</td>
+            <td class="text-end">${fmtPositionMoney(p.market_value).replace('$', '')}</td>
+            <td class="text-end ${plClass}">${hasBasis ? (pl >= 0 ? '+' : '') + fmtPositionMoney(pl) : '&mdash;'}</td>
+            <td class="text-end ${plpcClass}">${hasBasis ? (plpc >= 0 ? '+' : '') + (plpc * 100).toFixed(2) + '%' : '&mdash;'}</td>
+            <td class="text-secondary small">${escapePositionHTML(p.updated_at)}</td>
+          </tr>`;
+        }).join('');
+      } else {
+        body.innerHTML = '<tr><td colspan="10" class="text-secondary">No open positions</td></tr>';
+      }
+
+      if (summary) {
+        const totalValue = list.reduce((acc, p) => acc + (Number(p.market_value) || 0), 0);
+        const totalPL = list.reduce((acc, p) => acc + (Number(p.unrealized_pl) || 0), 0);
+        const plClass = totalPL > 0 ? 'text-success' : totalPL < 0 ? 'text-danger' : '';
+        summary.innerHTML = `Market value: ${fmtPositionMoney(totalValue)} &middot; Unrealized P&amp;L: <span class="${plClass}">${totalPL >= 0 ? '+' : ''}${fmtPositionMoney(totalPL)}</span>`;
+      }
+    }
+
+    async function refreshPositions() {
+      if (!window.selectedExchangeID) return;
+      try {
+        const res = await fetch(`/positions?xch_id=${window.selectedExchangeID}`);
+        if (!res.ok) throw new Error('positions ' + res.status);
+        const data = await res.json();
+        window.positions = Array.isArray(data) ? data : [];
+        const selectedPid = window.selectedProduct?.product_id || window.selectedProduct?.ProductID || '';
+        if (typeof window.current_positions !== 'undefined') {
+          window.current_positions = window.positions.filter(p => (p.product_id || p.ProductID) === selectedPid);
+        }
+        renderPositionsTable(window.positions);
+        if (typeof drawCandlestickChart === 'function' && Array.isArray(window.stockData) && window.stockData.length) {
+          drawCandlestickChart(window.stockData, window.start, window.end);
+        }
+      } catch (err) {
+        console.error('Error refreshing positions:', err);
+      }
+    }
+
+    renderPositionsTable(window.positions);
+    if (window.selectedExchangeID) {
+      setInterval(refreshPositions, 60000);
+    }
   </script>
 
 <script src="/static/js/available_products.js"></script>

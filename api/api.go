@@ -82,6 +82,37 @@ func GetExchanges(url string) ([]model.Exchange, error) {
 	return exchanges, nil
 }
 
+func GetPositions(baseURL string, xchID int) ([]model.Position, error) {
+	log.Printf("API:GetPositions xch_id=%d", xchID)
+	requestURL := baseURL + "/positions"
+	if xchID > 0 {
+		requestURL += "?xch_id=" + strconv.Itoa(xchID)
+	}
+
+	resp, err := http.Get(requestURL)
+	if err != nil {
+		return nil, fmt.Errorf("Error retrieving positions: %v", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("Error reading positions response: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Status Code: %d, body: %s", resp.StatusCode, string(body))
+	}
+
+	var positions []model.Position
+	if err := json.Unmarshal(body, &positions); err != nil {
+		return nil, fmt.Errorf("Error unmarshalling positions: %v", err)
+	}
+	if positions == nil {
+		positions = []model.Position{}
+	}
+	return positions, nil
+}
+
 func CreateTrigger(baseURL string, trigger model.Trigger) (model.Trigger, error) {
 	log.Printf("API:CreateTrigger\n%+v", trigger)
 	url := baseURL + "/create-trigger"

@@ -33,6 +33,7 @@ func main() {
 	http.HandleFunc("/create-trade", newTradeBlockHandler)
 	http.HandleFunc("/delete-trade-block", deleteTradeBlockHandler)
 	http.HandleFunc("/cancel-order", cancelOrderHandler)
+	http.HandleFunc("/positions", positionsHandler)
 	http.HandleFunc("/create-trigger", createTriggerHandler)
 	http.HandleFunc("/delete-trigger/{id}", deleteTriggerHandler)
 	http.HandleFunc("/update-trigger", updateTriggerHandler)
@@ -253,6 +254,43 @@ func cancelOrderHandler(w http.ResponseWriter, r *http.Request) {
 		"status":  "success",
 		"message": "Order cancelled successfully",
 	})
+}
+
+func positionsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := godotenv.Load(); err != nil {
+		log.Printf("Error loading .env file: %v", err)
+	}
+
+	baseURL := os.Getenv("URL")
+	if baseURL == "" {
+		log.Println("positionsHandler: URL env var is empty")
+		http.Error(w, "Positions backend is not configured", http.StatusInternalServerError)
+		return
+	}
+
+	target := baseURL + "/positions"
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+
+	resp, err := http.Get(target)
+	if err != nil {
+		log.Printf("positionsHandler: error fetching positions: %v", err)
+		http.Error(w, "Failed to fetch positions", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		log.Printf("positionsHandler: error writing response: %v", err)
+	}
 }
 
 func updateTriggerHandler(w http.ResponseWriter, r *http.Request) {
@@ -813,7 +851,21 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	logPhase("Parse query params & select data")
 
-	// 5. Fetch candles (usually the slowest part)
+	// 5. Fetch open positions for the selected exchange
+	positions, posErr := api.GetPositions(url, selectedExchange.ID)
+	if posErr != nil {
+		log.Printf("GetPositions FAILED: %v", posErr)
+		positions = []model.Position{}
+	} else {
+		logPhase(fmt.Sprintf("GetPositions (%d positions)", len(positions)))
+	}
+	var positionsValue, positionsPL float64
+	for _, pos := range positions {
+		positionsValue += pos.MarketValue
+		positionsPL += pos.UnrealizedPL
+	}
+
+	// 6. Fetch candles (usually the slowest part)
 	var allCandles []model.Candle
 	if selectedProduct.ProductID != "" && selectedTimeframe.TF != "" {
 		productKey := strings.Replace(selectedProduct.ProductID, "-", "_", -1)
@@ -830,7 +882,7 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 		logPhase("GetCandles (skipped)")
 	}
 
-	// 6. Prepare display candles
+	// 7. Prepare display candles
 	var displayCandles []model.Candle
 	if len(allCandles) > 0 {
 		endIndex := len(allCandles) - candleOffset
@@ -845,7 +897,7 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	logPhase("Prepare displayCandles")
 
-	// 7. Generate trendlines
+	// 8. Generate trendlines
 	var trendlines, trendZilla []model.Trendline
 	if len(displayCandles) > 0 {
 		trendlines, err = makeAPITrendlines(displayCandles)
@@ -858,14 +910,14 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	logPhase(fmt.Sprintf("Trendline generation (base: %d, final: %d)", len(trendlines), len(trendZilla)))
 
-	// 8. Portfolio total
+	// 9. Portfolio total
 	var totalValue float64
 	for _, asset := range selectedExchange.Portfolio {
 		totalValue += asset.Value
 	}
 	logPhase("Calculate portfolio total")
 
-	// 9. Prepare template data
+	// 10. Prepare template data
 	data := struct {
 		Exchanges          []model.Exchange
 		SelectedExchange   model.Exchange
@@ -881,6 +933,9 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 		Colors             []string
 		TotalValue         float64
 		PortfolioData      []PortfolioItem
+		Positions          []model.Position
+		PositionsValue     float64
+		PositionsPL        float64
 		CandleOffset       int
 		TotalCandleCount   int
 	}{
@@ -901,12 +956,15 @@ func financeHandler(w http.ResponseWriter, r *http.Request) {
 		},
 		TotalValue:       totalValue,
 		PortfolioData:    preparePortfolioData(selectedExchange.Portfolio),
+		Positions:        positions,
+		PositionsValue:   positionsValue,
+		PositionsPL:      positionsPL,
 		CandleOffset:     candleOffset,
 		TotalCandleCount: len(allCandles),
 	}
 	logPhase("Prepare template data")
 
-	// 10. Render template (can also be slow if large)
+	// 11. Render template (can also be slow if large)
 	renderTemplate(w, "base.html", data,
 		"templates/base.html",
 		"templates/finance.html",

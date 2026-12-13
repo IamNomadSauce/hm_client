@@ -120,6 +120,28 @@ type Balance struct {
 	Currency string `json:"currency"`
 }
 
+type Position struct {
+	ID                     int     `json:"id"`
+	XchID                  int     `json:"xch_id"`
+	ProductID              string  `json:"product_id"`
+	AssetClass             string  `json:"asset_class"`
+	ExchangeName           string  `json:"exchange_name"`
+	Side                   string  `json:"side"`
+	Qty                    float64 `json:"qty"`
+	QtyAvailable           float64 `json:"qty_available"`
+	AvgEntryPrice          float64 `json:"avg_entry_price"`
+	CurrentPrice           float64 `json:"current_price"`
+	MarketValue            float64 `json:"market_value"`
+	CostBasis              float64 `json:"cost_basis"`
+	UnrealizedPL           float64 `json:"unrealized_pl"`
+	UnrealizedPLPC         float64 `json:"unrealized_plpc"`
+	UnrealizedIntradayPL   float64 `json:"unrealized_intraday_pl"`
+	UnrealizedIntradayPLPC float64 `json:"unrealized_intraday_plpc"`
+	LastdayPrice           float64 `json:"lastday_price"`
+	ChangeToday            float64 `json:"change_today"`
+	UpdatedAt              string  `json:"updated_at"`
+}
+
 type Watchlist struct {
 	ID      int     `db:"id"`
 	Product Product `db:"product"`
