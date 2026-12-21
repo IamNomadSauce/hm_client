@@ -6,7 +6,8 @@
     <button id="box" class="btn btn-sm btn-secondary">Box</button>
     <button id="trigger" class="btn btn-sm btn-secondary">Trigger</button> -->
     <button id="base-trends" class="btn btn-sm btn-secondary">Base Trends</button>
-    <button id="meta-trends" class="btn btn-sm btn-secondary">Meta Trends</button>
+    <button id="meta-trends" class="btn btn-sm btn-primary">Meta Trends</button>
+    <button id="trend-state" class="btn btn-sm btn-primary">Trend State</button>
   </div>
   <canvas id="candlestickChart"></canvas>
   <div id="lineMenu" class="line-menu" style="display: none;">
@@ -56,6 +57,31 @@
     window.currentRiskPercentage = 0.5;
     window.base_trends_toggle = false
     window.meta_trends_toggle = true
+    window.trend_state_toggle = true
+
+    const _syncBtn = (id, on) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.classList.toggle('btn-secondary', !on);
+      b.classList.toggle('btn-primary', !!on);
+    };
+    _syncBtn('base-trends', window.base_trends_toggle);
+    _syncBtn('meta-trends', window.meta_trends_toggle);
+    _syncBtn('trend-state', window.trend_state_toggle);
+
+    const _bindToggle = (id, key) => {
+      const b = document.getElementById(id);
+      if (!b || b._bound) return;
+      b._bound = true;
+      b.addEventListener('click', () => {
+        window[key] = !window[key];
+        _syncBtn(id, window[key]);
+        if (typeof window.drawCandlestickChart === 'function') {
+          window.drawCandlestickChart(window.stockData, window.start, window.end);
+        }
+      });
+    };
+    _bindToggle('trend-state', 'trend_state_toggle');
 
     // console.log("ALL Orders:", window.exchange.Orders.ProductID)
     // console.log("ALL Fills:", window.exchange.Fills)
@@ -86,6 +112,28 @@
 
     function init() {
         console.log("chart.html INIT")
+
+        const bindToggle = (id, key) => {
+            const btn = document.getElementById(id);
+            if (!btn || btn._bound) return;
+            btn._bound = true;
+            const sync = () => {
+                const on = !!window[key];
+                btn.classList.toggle('btn-secondary', !on);
+                btn.classList.toggle('btn-primary', on);
+            };
+            sync();
+            btn.addEventListener('click', function() {
+                window[key] = !window[key];
+                sync();
+                window.drawCandlestickChart(window.stockData, window.start, window.end);
+            });
+        };
+
+        bindToggle('base-trends', 'base_trends_toggle');
+        bindToggle('meta-trends', 'meta_trends_toggle');
+        bindToggle('trend-state', 'trend_state_toggle');
+
         window.drawCandlestickChart(window.stockData, window.start, window.end);
         window.setupEventListeners();
         window.updateSidebar = createTradeSetupBar();

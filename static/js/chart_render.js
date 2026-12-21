@@ -298,30 +298,32 @@ window.drawCandlestickChart = function (data, start, end) {
         ctx.fillStyle = 'rgba(255, 0, 0, 0.2)';
         ctx.fillRect(margin, endBoxY, width - 2 * margin, endBoxHeight);
 
-        if (trend.l2h && trend.l2h.point != null) {
-            const l2hY = height - margin - ((trend.l2h.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-            ctx.beginPath();
-            ctx.moveTo(margin, l2hY);
-            ctx.lineTo(width - margin, l2hY);
-            ctx.strokeStyle = '#ffffff';
-            ctx.stroke();
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '12px Arial';
-            ctx.textBaseline = 'bottom';
-            ctx.fillText('L2H ' + trend.l2h.point, width - 100, l2hY - 5);
-        }
+        if (window.trend_state_toggle !== false) {
+            if (trend.l2h && trend.l2h.point != null) {
+                const l2hY = height - margin - ((trend.l2h.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+                ctx.beginPath();
+                ctx.moveTo(margin, l2hY);
+                ctx.lineTo(width - margin, l2hY);
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px Arial';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('L2H ' + trend.l2h.point, width - 100, l2hY - 5);
+            }
 
-        if (trend.l2g && trend.l2g.point != null) {
-            const l2gY = height - margin - ((trend.l2g.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
-            ctx.beginPath();
-            ctx.moveTo(margin, l2gY);
-            ctx.lineTo(width - margin, l2gY);
-            ctx.strokeStyle = '#ffffff';
-            ctx.stroke();
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '12px Arial';
-            ctx.textBaseline = 'bottom';
-            ctx.fillText('L2G ' + trend.l2g.point, width - 100, l2gY - 5);
+            if (trend.l2g && trend.l2g.point != null) {
+                const l2gY = height - margin - ((trend.l2g.point - minPrice) / (maxPrice - minPrice)) * (height - 2 * margin);
+                ctx.beginPath();
+                ctx.moveTo(margin, l2gY);
+                ctx.lineTo(width - margin, l2gY);
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px Arial';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('L2G ' + trend.l2g.point, width - 100, l2gY - 5);
+            }
         }
 
 
@@ -631,12 +633,14 @@ window.drawCandlestickChart = function (data, start, end) {
     }
 
 
-    const levelTrends = (chartState.trendlines && window.meta_trends_toggle) ? chartState.trendlines : (window.trendlines || []);
-    levelTrends.forEach(trend => {
-        if (!trend?.start || !trend?.end) return;
-        drawLiveSlots(ctx, trend, width, height, margin, minPrice, maxPrice);
-        drawLevelStack(ctx, trend, width, height, margin, minPrice, maxPrice, start, end);
-    });
+    if (window.trend_state_toggle !== false) {
+        const levelTrends = (chartState.trendlines && window.meta_trends_toggle) ? chartState.trendlines : (window.trendlines || []);
+        levelTrends.forEach(trend => {
+            if (!trend?.start || !trend?.end) return;
+            drawLiveSlots(ctx, trend, width, height, margin, minPrice, maxPrice);
+            drawLevelStack(ctx, trend, width, height, margin, minPrice, maxPrice, start, end);
+        });
+    }
     drawToolbar(ctx, width, height, margin, minPrice, maxPrice);
     drawMeasures(ctx, width, height, margin, minPrice, maxPrice);
     drawCrosshair(ctx, width, height, margin, minPrice, maxPrice);

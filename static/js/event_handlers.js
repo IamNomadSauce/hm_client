@@ -1613,21 +1613,29 @@ window.addEventListener('resize', function() {
 
 const baseTrends = document.getElementById('base-trends');
 if (baseTrends) {
+	baseTrends.classList.toggle('btn-secondary', !window.base_trends_toggle);
+	baseTrends.classList.toggle('btn-primary', !!window.base_trends_toggle);
 	baseTrends.addEventListener('click', function() {
-		console.log("base-trends")
 		window.base_trends_toggle = !window.base_trends_toggle
-		window.drawCandlestickChart(window.stockData, start, end)
+		baseTrends.classList.toggle('btn-secondary', !window.base_trends_toggle);
+		baseTrends.classList.toggle('btn-primary', !!window.base_trends_toggle);
+		window.drawCandlestickChart(window.stockData, window.start, window.end)
 	})
 }
 
 const metaTrends = document.getElementById('meta-trends');
 if (metaTrends) {
+	metaTrends.classList.toggle('btn-secondary', !window.meta_trends_toggle);
+	metaTrends.classList.toggle('btn-primary', !!window.meta_trends_toggle);
 	metaTrends.addEventListener('click', function() {
-		console.log("meta-trends")
 		window.meta_trends_toggle = !window.meta_trends_toggle
-		window.drawCandlestickChart(window.stockData, start, end)
+		metaTrends.classList.toggle('btn-secondary', !window.meta_trends_toggle);
+		metaTrends.classList.toggle('btn-primary', !!window.meta_trends_toggle);
+		window.drawCandlestickChart(window.stockData, window.start, window.end)
 	})
 }
+
+// Trend State toggle is bound in chart.html inline init/binding.
 
 document.querySelectorAll('.line-menu-item').forEach(item => {
 	item.addEventListener('click', function(e) {
